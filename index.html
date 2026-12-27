@@ -20,10 +20,10 @@ button{cursor:pointer}button.lnk{border:0;background:none;padding:0;font-weight:
 nav{display:flex;flex-wrap:wrap;gap:6px;margin:10px 0}nav button{flex:1 1 22%;padding:9px 4px}
 .days{display:flex;gap:6px;flex-wrap:wrap}.days label{border:1px solid var(--line);border-radius:10px;padding:4px 10px;background:#f4fbff}.days input{width:auto}
 td{padding:6px 4px;border-bottom:1px solid var(--line)}.note{white-space:pre-wrap;overflow-wrap:anywhere;font-size:.9rem}
-@media print{nav,#msg,#bar,header,.m{display:none}body{background:#fff;color:#000}}
+@media print{nav,#msg,#bar,header,button{display:none}body{background:#fff;color:#000}}
 </style></head><body><main>
 <header><h1>منصة العلاج الفيزيائي</h1><div id="bar"></div></header><nav id="nav"></nav>
-<div id="msg" class="w" role="status"></div><div id="view"></div><div class="m" style="text-align:center;margin-top:14px">الإصدار 7</div></main>
+<div id="msg" class="w" role="status"></div><div id="view"></div><div class="m" style="text-align:center;margin-top:14px">الإصدار 8</div></main>
 <script src="supabase.js"></script>
 <script>
 const sb=supabase.createClient('https://yusviaierdpmdbiduqhy.supabase.co','sb_publishable_uht88Ie2O2SO_NJ8691Qug_TvZMLyBn');
@@ -128,8 +128,13 @@ function render(){
   }else if(tab==='detail'){
     const p=pts.find(x=>x.id===dp);if(!p){tab='all';return render()}
     const mine=ss.filter(s=>s.patient_id===p.id).sort((a,b)=>b.day.localeCompare(a.day));
-    h=`${btn('tab','all','← رجوع')}<div class="box"><h2>${esc(p.code)}</h2><label>الاسم<input id="dn" value="${esc(p.name)}"></label><label>الهاتف<input id="dph" type="tel" dir="ltr" value="${esc(p.phone)}"></label><label>ملاحظات عن الحالة<textarea id="dt" rows="4">${esc(p.notes)}</textarea></label><label>سعر الحصة (دج)<input id="dpr" type="number" min="0" value="${+p.price||''}"></label>${btn('dsave',p.id,'حفظ التعديلات','p')}</div>
-<div class="box"><div>${TYPES[p.type]}${p.type!=='one'&&p.days.length?' — '+p.days.map(d=>DAYS[d]).join('، '):''}</div><div class="m">${p.waiting?'في الانتظار':p.finished?(OUT[p.outcome]||'انتهى البرنامج'):'الموعد القادم: '+nice(p.next_date)}</div><div class="m">الحصص المنجزة: ${p.count}${p.total?' من '+p.total:''} | مجموع المدفوع: ${mine.reduce((x,s)=>x+ +s.amount,0)} دج</div><div class="days" style="margin-top:8px">${btn('files',p.id,'الملفات')}${btn('edit',p.id,'تعديل البرنامج')}</div></div><h2>سجل الحصص</h2>`+(mine.map(s=>row(nice(s.day),`<b>${+s.amount} دج</b>`)).join('')||'<div class="box m">لا حصص بعد.</div>');
+    const L=(k,v)=>`<div class="row"><div class="m">${k}</div><div><b>${v}</b></div></div>`;
+    h=`${btn('tab','all','← رجوع')}<h2>${esc(p.code)} — ${esc(p.name)}</h2>`+
+    L('الهاتف',p.phone?`<bdi dir="ltr">${esc(p.phone)}</bdi>`:'-')+L('البرنامج',TYPES[p.type]+(p.type!=='one'&&p.days.length?' — '+p.days.map(d=>DAYS[d]).join('، '):''))+
+    L('الحالة',p.waiting?'في الانتظار':p.finished?(OUT[p.outcome]||'انتهى البرنامج'):'الموعد القادم: '+nice(p.next_date))+
+    L('الحصص المنجزة',p.count+(p.total?' من '+p.total:''))+L('سعر الحصة',(+p.price||0)+' دج')+L('مجموع المدفوع',mine.reduce((x,s)=>x+ +s.amount,0)+' دج')+
+    `<div class="box"><div class="m">ملاحظات عن الحالة</div><div class="note">${esc(p.notes||'-')}</div></div><h2>سجل الحصص</h2>`+(mine.map(s=>row(nice(s.day),`<b>${+s.amount} دج</b>`)).join('')||'<div class="box m">لا حصص بعد.</div>')+
+    `<div class="days" style="margin-top:10px">${btn('dl',p.id,'تنزيل المعلومات','p')}${btn('prt',p.id,'طباعة / حفظ PDF')}${btn('files',p.id,'الملفات')}</div>`;
   }else if(tab==='files'){
     const p=pts.find(x=>x.id===fid);
     h=`${btn('tab','all','← رجوع')}<h2>ملفات ${esc(p?p.code+' '+p.name:'')}</h2><div class="box"><label>إضافة صور أو ملفات (صور، PDF، تحاليل)<input id="up" type="file" accept="image/*,application/pdf" multiple></label><label>التقاط صورة بالكاميرا<input id="upc" type="file" accept="image/*" capture="environment"></label></div>`+(PF.map(f=>`<div class="row"><div>${f.is_image&&PU[f.path]?`<a href="${esc(PU[f.path])}" target="_blank" rel="noopener"><img src="${esc(PU[f.path])}" alt="" style="max-width:100%;max-height:220px;border-radius:10px"></a>`:PU[f.path]?`<a href="${esc(PU[f.path])}" target="_blank" rel="noopener">📄 ${esc(f.name)}</a>`:esc(f.name)}<div class="m">${esc(f.name)} — ${nice(f.created_at.slice(0,10))}</div></div>${btn('fdel',f.id,'حذف')}</div>`).join('')||'<div class="box m">لا توجد ملفات بعد.</div>');
@@ -207,7 +212,12 @@ document.addEventListener('click',async e=>{
   else if(a==='files'){fid=id;tab='files';PF=[];PU={};await loadFiles()}
   else if(a==='fdel'){if(b.dataset.c){const f=PF.find(x=>x.id===id);if(f){await sb.storage.from('patient-files').remove([f.path]);await run(sb.from('patient_files').delete().eq('id',id));await loadFiles()}}else{b.dataset.c=1;b.textContent='تأكيد الحذف';return}}
   else if(a==='open'){dp=id;tab='detail'}
-  else if(a==='dsave'){const n=$('dn').value.trim();if(!n){say('اكتب اسم المريض.');return}if(await run(sb.from('patients').update({name:n,phone:$('dph').value.trim(),notes:$('dt').value.trim(),price:+$('dpr').value||0}).eq('id',id),'تم حفظ التعديلات.'))await loadData()}
+  else if(a==='dl'){
+    const mine=ss.filter(s=>s.patient_id===p.id).sort((x,y)=>y.day.localeCompare(x.day));
+    const st=p.waiting?'في الانتظار':p.finished?(OUT[p.outcome]||'انتهى البرنامج'):'الموعد القادم: '+nice(p.next_date);
+    const txt=['ملف المريض: '+p.code+' - '+p.name,'الهاتف: '+(p.phone||'-'),'البرنامج: '+TYPES[p.type]+(p.type!=='one'&&p.days.length?' ('+p.days.map(d=>DAYS[d]).join('، ')+')':''),'الحالة: '+st,'الحصص المنجزة: '+p.count+(p.total?' من '+p.total:''),'سعر الحصة: '+(+p.price||0)+' دج','مجموع المدفوع: '+mine.reduce((x,s)=>x+ +s.amount,0)+' دج','','ملاحظات عن الحالة:',p.notes||'-','','سجل الحصص:',...mine.map(s=>s.day+'   '+(+s.amount)+' دج')].join('\r\n');
+    const u=URL.createObjectURL(new Blob(['\ufeff'+txt],{type:'text/plain;charset=utf-8'})),l=document.createElement('a');l.href=u;l.download='patient-'+p.code+'.txt';l.click();setTimeout(()=>URL.revokeObjectURL(u),1500);return}
+  else if(a==='prt'){window.print();return}
   else if(a==='promo'){await run(sb.rpc('admin_make_pro',{p_user:id,p_role:'therapist'}));await loadData()}
   else if(a==='code'){const r=await run(sb.rpc('admin_reissue_code',{p_user:id}));if(r)say('الكود الجديد: '+r.data);await loadData()}
   render();
