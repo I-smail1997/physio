@@ -23,7 +23,7 @@ td{padding:6px 4px;border-bottom:1px solid var(--line)}.note{white-space:pre-wra
 @media print{nav,#msg,#bar,header,.m{display:none}body{background:#fff;color:#000}}
 </style></head><body><main>
 <header><h1>منصة العلاج الفيزيائي</h1><div id="bar"></div></header><nav id="nav"></nav>
-<div id="msg" class="w" role="status"></div><div id="view"></div></main>
+<div id="msg" class="w" role="status"></div><div id="view"></div><div class="m" style="text-align:center;margin-top:14px">الإصدار 3</div></main>
 <script src="supabase.js"></script>
 <script>
 const sb=supabase.createClient('https://yusviaierdpmdbiduqhy.supabase.co','sb_publishable_uht88Ie2O2SO_NJ8691Qug_TvZMLyBn');
@@ -60,7 +60,7 @@ const WA=n=>{n=String(n||'').replace(/\D/g,'');if(n.startsWith('00'))n=n.slice(2
 const msgTxt=p=>`مرحباً ${p.full_name||''}،\nأهلاً بك في «منصة العلاج الفيزيائي».\nرابط المنصة: ${PURL}\nكود التفعيل الخاص بك: ${p.code}\nادخل بحسابك ثم اكتب هذا الكود في خانة التفعيل (مرة واحدة فقط).\n— إدارة المنصة`;
 const lnk=(href,t)=>`<a class="btn" href="${esc(href)}" target="_blank" rel="noopener">${t}</a>`;
 function render(){
-  $('bar').innerHTML=me?`${esc(me.full_name)} — ${ROLES[me.role]} ${btn('out','x','خروج')}`:'';
+  $('bar').innerHTML=me?`${esc(me.full_name)} — ${ROLES[me.role]} · ${ST[me.status]} ${btn('out','x','خروج')}`:'';
   const nav=$('nav'),v=$('view');nav.innerHTML='';
   if(!user)return v.innerHTML=authView();
   if(!me)return v.innerHTML='<div class="box">جارٍ التحميل…</div>';
@@ -93,7 +93,7 @@ function render(){
 <label>وسائل التواصل التي تظهر للزوار<textarea id="ci" rows="3">${esc(me.contact_info||'')}</textarea></label><label><input id="pl" type="checkbox" style="width:auto"${me.public_listing?' checked':''}> أظهر ملفي في دليل المعالجين</label>${btn('prof','x','حفظ','p')}</div>`;
   }else if(tab==='admin'){
     h='<h2>المستخدمون</h2>'+people.map(p=>{const m=p.code&&p.status==='pending'?encodeURIComponent(msgTxt(p)):'',n=WA(p.phone);
-      return row(`<b>${esc(p.full_name||'(بلا اسم)')}</b>`,btn('stat:active',p.id,'تفعيل')+btn('stat:suspended',p.id,'إيقاف')+(p.status==='pending'?btn('code',p.id,'كود جديد'):'')+(p.role==='visitor'?btn('promo',p.id,'ترقية لمعالج'):''),
+      return row(`<b>${esc(p.full_name||'(بلا اسم)')}</b>`,btn('stat:active',p.id,'تفعيل')+btn('stat:suspended',p.id,'إيقاف')+(p.status==='pending'?btn('code',p.id,'كود جديد'):'')+(p.role==='visitor'?btn('promo',p.id,'ترقية لمعالج'):'')+(p.id!==me.id?btn('deluser',p.id,'حذف الحساب'):''),
       `<div class="m">${ROLES[p.role]} — ${ST[p.status]}</div><div class="m"><bdi dir="ltr">${esc(p.email||'')} ${esc(p.phone||'')}</bdi></div>`+(m?`<div>كود التفعيل: <b dir="ltr">${esc(p.code)}</b></div><div class="days">${n?lnk('https://wa.me/'+n+'?text='+m,'واتساب')+lnk('sms:+'+n+'?body='+m,'رسالة SMS'):''}${p.email?lnk('mailto:'+p.email+'?subject='+encodeURIComponent('تفعيل حسابك في منصة العلاج الفيزيائي')+'&body='+m,'إيميل'):''}</div>`:''))}).join('');
   }
   v.innerHTML=h;
@@ -122,6 +122,7 @@ document.addEventListener('click',async e=>{
   else if(a==='skip'){await run(sb.from('patients').update({next_date:nextDay(add(t,1),p.type==='one'?[0,1,2,3,4]:p.days)}).eq('id',id));await loadData()}
   else if(OUT[a]){await run(sb.from('patients').update({finished:true,outcome:a,next_date:null}).eq('id',id));await loadData()}
   else if(a==='edit'){edit=id;tab='form'}
+  else if(a==='deluser'){if(b.dataset.c){await run(sb.rpc('admin_delete_user',{p_user:id}),'تم حذف الحساب.');await loadData()}else{b.dataset.c=1;b.textContent='تأكيد: حذف نهائي مع كل بياناته';return}}
   else if(a==='del'){if(b.dataset.c){await run(sb.from('patients').delete().eq('id',id));await loadData()}else{b.dataset.c=1;b.textContent='تأكيد الحذف';return}}
   else if(a==='save'){
     const name=$('name').value.trim(),type=$('type').value,s=$('start').value,wait=$('wait').checked,days=[...document.querySelectorAll('.days input:checked')].map(x=>+x.value);
