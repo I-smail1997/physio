@@ -23,7 +23,7 @@ td{padding:6px 4px;border-bottom:1px solid var(--line)}.note{white-space:pre-wra
 @media print{nav,#msg,#bar,header,.m{display:none}body{background:#fff;color:#000}}
 </style></head><body><main>
 <header><h1>منصة العلاج الفيزيائي</h1><div id="bar"></div></header><nav id="nav"></nav>
-<div id="msg" class="w" role="status"></div><div id="view"></div><div class="m" style="text-align:center;margin-top:14px">الإصدار 3</div></main>
+<div id="msg" class="w" role="status"></div><div id="view"></div><div class="m" style="text-align:center;margin-top:14px">الإصدار 5</div></main>
 <script src="supabase.js"></script>
 <script>
 const sb=supabase.createClient('https://yusviaierdpmdbiduqhy.supabase.co','sb_publishable_uht88Ie2O2SO_NJ8691Qug_TvZMLyBn');
@@ -36,7 +36,7 @@ const iso=d=>d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+Stri
 const date=s=>new Date(s+'T12:00'),add=(s,n)=>{const d=date(s);d.setDate(d.getDate()+n);return iso(d)},today=()=>iso(new Date());
 const nice=s=>date(s).toLocaleDateString('ar-DZ',{weekday:'long',day:'numeric',month:'long'});
 const nextDay=(f,days)=>{for(let i=0;i<8;i++){const s=add(f,i);if(days.includes(date(s).getDay()))return s}return f};
-let user=null,me=null,pts=[],ss=[],people=[],codes={},dir=[],tab='today',edit=null,q='',mode='in';
+let user=null,me=null,pts=[],ss=[],people=[],codes={},dir=[],tab='today',edit=null,fid=null,PF=[],PU={},grp=null,gtab='chat',xfer=null,TD={groups:[],inc:[],mem:[],msgs:[],cons:[],reps:[]},q='',mode='in';
 const say=t=>{$('msg').textContent=t||''};
 async function run(p,ok){const r=await p;if(r.error){say('خطأ: '+r.error.message);return null}if(ok)say(ok);return r}
 const btn=(a,id,t,c)=>`<button class="${c||''}" data-a="${a}" data-id="${esc(id)}">${t}</button>`;
@@ -54,7 +54,36 @@ async function loadData(){
   const [a,b]=await Promise.all([sb.from('patients').select('*').order('created_at'),sb.from('sessions').select('*')]);
   pts=a.data||[];ss=b.data||[];
   if(me.role==='admin'){const c=await sb.rpc('admin_users');people=c.data||[]}
+  await loadTeam();
 }
+const nm=u=>{if(u===me.id)return'أنا';const m=TD.mem.find(x=>x.user_id===u);return m&&m.profiles?m.profiles.full_name:'زميل'};
+async function loadTeam(){
+  const [g,i]=await Promise.all([sb.from('groups').select('id,name,created_by').order('created_at'),sb.from('transfers').select('id,from_user,payload,created_at').eq('to_user',me.id).eq('status','pending')]);
+  TD.groups=g.data||[];TD.inc=i.data||[];
+  if(grp&&!TD.groups.some(x=>x.id===grp))grp=null;
+  if(!grp)return;
+  const [m,ms,c]=await Promise.all([sb.from('group_members').select('user_id,is_owner,profiles(full_name)').eq('group_id',grp),sb.from('messages').select('*').eq('group_id',grp).order('created_at').limit(200),sb.from('consultations').select('*').eq('group_id',grp).order('created_at',{ascending:false})]);
+  TD.mem=m.data||[];TD.msgs=ms.data||[];TD.cons=c.data||[];
+  const ids=TD.cons.map(x=>x.id);
+  TD.reps=ids.length?(await sb.from('consultation_replies').select('*').in('consultation_id',ids).order('created_at')).data||[]:[];
+}
+setInterval(async()=>{const a=document.activeElement;if(!me||tab!=='team'||!grp||(a&&['TEXTAREA','INPUT'].includes(a.tagName)))return;const n=TD.msgs.length+TD.cons.length+TD.reps.length;await loadTeam();if(TD.msgs.length+TD.cons.length+TD.reps.length!==n)render()},6000);
+async function shrink(f){if(!/^image\/(jpeg|png|webp)/.test(f.type))return f;try{const bm=await createImageBitmap(f),k=Math.min(1,1600/Math.max(bm.width,bm.height)),c=document.createElement('canvas');c.width=Math.round(bm.width*k);c.height=Math.round(bm.height*k);c.getContext('2d').drawImage(bm,0,0,c.width,c.height);return await new Promise(r=>c.toBlob(b=>r(b||f),'image/jpeg',.82))}catch(e){return f}}
+async function loadFiles(){
+  const r=await sb.from('patient_files').select('*').eq('patient_id',fid).order('created_at',{ascending:false});PF=r.data||[];PU={};
+  if(PF.length){const s=await sb.storage.from('patient-files').createSignedUrls(PF.map(x=>x.path),3600);(s.data||[]).forEach(x=>{if(x.signedUrl)PU[x.path]=x.signedUrl})}
+  render();
+}
+document.addEventListener('change',async e=>{
+  if(!['up','upc'].includes(e.target.id)||!fid)return;let bad='';say('جارٍ الرفع…');
+  for(const f0 of e.target.files){try{
+    if(f0.size>20*1024*1024){bad='الملف '+f0.name+' أكبر من 20 ميغابايت.';continue}
+    const f=await shrink(f0),img=f.type.startsWith('image/'),ext=img?'jpg':(f0.name.split('.').pop()||'bin').replace(/\W/g,'').slice(0,5)||'bin',path=`${me.id}/${fid}/${Date.now()}-${Math.random().toString(36).slice(2,8)}.${ext}`;
+    const u=await sb.storage.from('patient-files').upload(path,f,{contentType:img?'image/jpeg':(f0.type||'application/octet-stream')});if(u.error)throw u.error;
+    const r=await sb.from('patient_files').insert({patient_id:fid,path,name:f0.name,is_image:img});if(r.error){await sb.storage.from('patient-files').remove([path]);throw r.error}
+  }catch(x){bad='تعذّر رفع '+f0.name+': '+(x.message||x)}}
+  e.target.value='';await loadFiles();say(bad);
+});
 const PURL='https://i-smail1997.github.io/physio/';
 const WA=n=>{n=String(n||'').replace(/\D/g,'');if(n.startsWith('00'))n=n.slice(2);else if(n.startsWith('0'))n='213'+n.slice(1);return n};
 const msgTxt=p=>`مرحباً ${p.full_name||''}،\nأهلاً بك في «منصة العلاج الفيزيائي».\nرابط المنصة: ${PURL}\nكود التفعيل الخاص بك: ${p.code}\nادخل بحسابك ثم اكتب هذا الكود في خانة التفعيل (مرة واحدة فقط).\n— إدارة المنصة`;
@@ -67,15 +96,15 @@ function render(){
   if(me.status==='suspended')return v.innerHTML='<div class="box w">حسابك موقوف. تواصل مع المسؤول.</div>';
   if(me.status==='pending')return v.innerHTML=`<div class="box"><b>مرحباً بك في المنصة</b><div class="m">تم تسجيل بياناتك. انتظر رسالة من إدارة المنصة (واتساب أو SMS أو إيميل) فيها كود التفعيل، ثم اكتبه هنا. تكتبه مرة واحدة فقط وبعدها يبقى حسابك مفعّلاً.</div><input id="code" dir="ltr" placeholder="XXXXXXXX">${btn('act','x','تفعيل','p')}</div>`;
   if(!PRO.includes(me.role))return v.innerHTML=`<div class="box"><b>هل أنت معالج أو طبيب؟</b><div class="m">اطلب تفعيل حسابك، وسيصلك كود التفعيل من الإدارة.</div><select id="rr"><option value="therapist">معالج فيزيائي</option><option value="doctor">طبيب</option></select>${btn('reqact','x','طلب التفعيل','p')}</div>`+'<h2>المعالجون والأطباء</h2>'+(dir.map(d=>row(`<b>${esc(d.full_name)}</b>`,'',`<div class="m">${esc(d.clinic_location||'')}</div><div class="note">${esc(d.contact_info||'')}</div>`)).join('')||'<div class="box">لا يوجد معالجون معروضون بعد.</div>');
-  const T=[['today','اليوم'],['all','المرضى'],['form','+ مريض'],['day','الحصيلة'],['me','حسابي']];if(me.role==='admin')T.push(['admin','الإدارة']);
+  const T=[['today','اليوم'],['all','المرضى'],['form','+ مريض'],['day','الحصيلة'],['me','حسابي'],['team','الزملاء'+(TD.inc.length?' ('+TD.inc.length+')':'')]];if(me.role==='admin')T.push(['admin','الإدارة']);
   nav.innerHTML=T.map(([k,t])=>btn('tab',k,t,k===tab?'p':'')).join('');
   const t=today(),live=pts.filter(p=>!p.finished&&!p.waiting);let h='';
   if(tab==='today'){
     const due=live.filter(p=>p.next_date&&p.next_date<=t);
-    h=`<div class="m">${nice(t)}</div><h2>حصص في الانتظار: ${due.length}</h2>`+(due.map(p=>row(`<b>${esc(p.code)} ${esc(p.name)}</b>`,btn('done',p.id,'انتهت الحصة','p')+btn('skip',p.id,'غاب'),`<div class="m">${TYPES[p.type]} | المنجزة: ${p.count}${p.total?' من '+p.total:''}</div>${p.next_date<t?`<div class="w">متأخر منذ ${nice(p.next_date)}</div>`:''}${p.notes?`<div class="note">${esc(p.notes)}</div>`:''}<label class="m">السعر (دج) <input class="pr" type="number" min="0" data-id="${p.id}" value="${+p.price||''}" style="width:110px"></label> <label class="m"><input type="checkbox" class="sv" data-id="${p.id}" style="width:auto"> حفظه كسعر معتاد</label>`)).join('')||'<div class="box">لا توجد حصص متبقية اليوم.</div>');
+    h=`<div class="m">${nice(t)}</div><h2>حصص في الانتظار: ${due.length}</h2>`+(due.map(p=>row(`<b>${esc(p.code)} ${esc(p.name)}</b>`,btn('done',p.id,'انتهت الحصة','p')+btn('skip',p.id,'غاب')+btn('files',p.id,'الملفات'),`<div class="m">${TYPES[p.type]} | المنجزة: ${p.count}${p.total?' من '+p.total:''}</div>${p.next_date<t?`<div class="w">متأخر منذ ${nice(p.next_date)}</div>`:''}${p.notes?`<div class="note">${esc(p.notes)}</div>`:''}<label class="m">السعر (دج) <input class="pr" type="number" min="0" data-id="${p.id}" value="${+p.price||''}" style="width:110px"></label> <label class="m"><input type="checkbox" class="sv" data-id="${p.id}" style="width:auto"> حفظه كسعر معتاد</label>`)).join('')||'<div class="box">لا توجد حصص متبقية اليوم.</div>');
   }else if(tab==='all'){
     const L=pts.filter(p=>!p.waiting||true).filter(p=>!q||[p.name,p.phone,p.code].some(x=>String(x||'').toLowerCase().includes(q.toLowerCase())));
-    h=`<input id="q" placeholder="بحث بالاسم أو الهاتف أو الرمز" value="${esc(q)}">`+L.map(p=>row(`<b>${esc(p.code)} ${esc(p.name)}</b>`,btn('edit',p.id,p.finished?'برنامج جديد':'تعديل')+(p.finished||p.waiting?'':btn('healed',p.id,'شُفي')+btn('stopped',p.id,'توقف')+btn('deceased',p.id,'توفي'))+btn('del',p.id,'حذف'),`<div class="m">${TYPES[p.type]} | المنجزة: ${p.count}</div>${p.phone?`<div class="m"><bdi dir="ltr">${esc(p.phone)}</bdi></div>`:''}<div class="m">${p.waiting?'في الانتظار':p.finished?(OUT[p.outcome]||'انتهى'):'القادم: '+nice(p.next_date)}</div>`)).join('')||'<div class="box">لا مرضى.</div>';
+    h=`<input id="q" placeholder="بحث بالاسم أو الهاتف أو الرمز" value="${esc(q)}">`+L.map(p=>row(`<b>${esc(p.code)} ${esc(p.name)}</b>`,btn('files',p.id,'الملفات')+btn('edit',p.id,p.finished?'برنامج جديد':'تعديل')+(p.finished||p.waiting?'':btn('healed',p.id,'شُفي')+btn('stopped',p.id,'توقف')+btn('deceased',p.id,'توفي'))+(p.finished?'':btn('xstart',p.id,'نقل'))+btn('del',p.id,'حذف'),`<div class="m">${TYPES[p.type]} | المنجزة: ${p.count}</div>${p.phone?`<div class="m"><bdi dir="ltr">${esc(p.phone)}</bdi></div>`:''}<div class="m">${p.waiting?'في الانتظار':p.finished?(OUT[p.outcome]||'انتهى'):'القادم: '+nice(p.next_date)}</div>${xfer===p.id?`<div><input id="xe" type="email" dir="ltr" placeholder="إيميل المعالج المستلم">${btn('xsend',p.id,'إرسال الطلب','p')}${btn('xcancel','x','إلغاء')}</div>`:''}`)).join('')||'<div class="box">لا مرضى.</div>';
   }else if(tab==='form'){
     const p=pts.find(x=>x.id===edit)||{name:'',phone:'',notes:'',price:'',type:'multi',days:[],next_date:t};
     h=`<div class="box"><label>اسم المريض<input id="name" value="${esc(p.name)}"></label><label>رقم الهاتف<input id="phone" type="tel" dir="ltr" value="${esc(p.phone)}"></label>
@@ -91,6 +120,22 @@ function render(){
   }else if(tab==='me'){
     h=`<div class="box"><label>الاسم<input id="fn" value="${esc(me.full_name)}"></label><label>الهاتف<input id="ph" dir="ltr" value="${esc(me.phone||'')}"></label><label>موقع العيادة<input id="cl" value="${esc(me.clinic_location||'')}"></label>
 <label>وسائل التواصل التي تظهر للزوار<textarea id="ci" rows="3">${esc(me.contact_info||'')}</textarea></label><label><input id="pl" type="checkbox" style="width:auto"${me.public_listing?' checked':''}> أظهر ملفي في دليل المعالجين</label>${btn('prof','x','حفظ','p')}</div>`;
+  }else if(tab==='files'){
+    const p=pts.find(x=>x.id===fid);
+    h=`${btn('tab','all','← رجوع')}<h2>ملفات ${esc(p?p.code+' '+p.name:'')}</h2><div class="box"><label>إضافة صور أو ملفات (صور، PDF، تحاليل)<input id="up" type="file" accept="image/*,application/pdf" multiple></label><label>التقاط صورة بالكاميرا<input id="upc" type="file" accept="image/*" capture="environment"></label></div>`+(PF.map(f=>`<div class="row"><div>${f.is_image&&PU[f.path]?`<a href="${esc(PU[f.path])}" target="_blank" rel="noopener"><img src="${esc(PU[f.path])}" alt="" style="max-width:100%;max-height:220px;border-radius:10px"></a>`:PU[f.path]?`<a href="${esc(PU[f.path])}" target="_blank" rel="noopener">📄 ${esc(f.name)}</a>`:esc(f.name)}<div class="m">${esc(f.name)} — ${nice(f.created_at.slice(0,10))}</div></div>${btn('fdel',f.id,'حذف')}</div>`).join('')||'<div class="box m">لا توجد ملفات بعد.</div>');
+  }else if(tab==='team'){
+    if(!grp){
+      h=`<h2>طلبات نقل المرضى (${TD.inc.length})</h2>`+(TD.inc.map(x=>row(`<b>${esc(x.payload.patient.name)}</b>`,btn('xacc',x.id,'قبول','p')+btn('xdec',x.id,'رفض'),`<div class="m">${TYPES[x.payload.patient.type]||''} | حصص سابقة: ${(x.payload.sessions||[]).length}</div>`)).join('')||'<div class="box m">لا توجد طلبات نقل.</div>')+
+      '<h2>مجموعاتي</h2>'+(TD.groups.map(g=>row(`<b>${esc(g.name)}</b>`,btn('gopen',g.id,'فتح','p'))).join('')||'<div class="box m">لا توجد مجموعات بعد.</div>')+
+      `<div class="box"><label>اسم مجموعة جديدة<input id="gn"></label>${btn('gnew','x','إنشاء مجموعة','p')}</div>`;
+    }else{
+      const g=TD.groups.find(x=>x.id===grp),own=TD.mem.some(x=>x.user_id===me.id&&x.is_owner);
+      h=`${btn('gback','x','← رجوع')}<h2>${esc(g.name)}</h2><div class="m">الأعضاء: ${TD.mem.map(x=>esc((x.profiles&&x.profiles.full_name)||'؟')+(x.is_owner?' (مالك)':'')).join('، ')}</div>`+
+      (own?`<div class="box"><label>إضافة زميل بإيميله<input id="ae" type="email" dir="ltr"></label>${btn('gadd','x','إضافة')}</div>`:'')+
+      `<nav>${btn('gtab','chat','الدردشة',gtab==='chat'?'p':'')}${btn('gtab','cons','الاستشارات',gtab==='cons'?'p':'')}</nav>`+
+      (gtab==='chat'?TD.msgs.map(m=>`<div class="box" style="${m.sender_id===me.id?'background:#d9f0fc':''}"><div class="m">${esc(nm(m.sender_id))} — ${new Date(m.created_at).toLocaleTimeString('ar-DZ',{hour:'2-digit',minute:'2-digit'})}</div><div class="note">${esc(m.body)}</div></div>`).join('')+`<div class="box"><textarea id="mb" rows="2" placeholder="اكتب رسالتك"></textarea>${btn('gsend','x','إرسال','p')}</div>`
+      :`<div class="box"><b>طلب استشارة</b><div class="m">لا تكتب اسم المريض. استعمل رمزه فقط.</div><label>رمز الحالة<input id="cc"></label><label>وصف الحالة<textarea id="cs" rows="3"></textarea></label>${btn('cnew','x','نشر الاستشارة','p')}</div>`+TD.cons.map(c=>`<div class="box"><div class="m">${esc(nm(c.author_id))} — ${esc(c.case_code||'')} ${c.status==='closed'?'(مغلقة)':''}</div><div class="note">${esc(c.summary)}</div>`+TD.reps.filter(r=>r.consultation_id===c.id).map(r=>`<div class="note" style="border-top:1px solid var(--line);margin-top:6px;padding-top:6px"><b>${esc(nm(r.author_id))}:</b> ${esc(r.body)}</div>`).join('')+`<input id="r-${c.id}" placeholder="اكتب ردك"><div>${btn('crep',c.id,'رد')}${c.author_id===me.id&&c.status==='open'?btn('cclose',c.id,'إغلاق'):''}</div></div>`).join(''));
+    }
   }else if(tab==='admin'){
     h='<h2>المستخدمون</h2>'+people.map(p=>{const m=p.code&&p.status==='pending'?encodeURIComponent(msgTxt(p)):'',n=WA(p.phone);
       return row(`<b>${esc(p.full_name||'(بلا اسم)')}</b>`,btn('stat:active',p.id,'تفعيل')+btn('stat:suspended',p.id,'إيقاف')+(p.status==='pending'?btn('code',p.id,'كود جديد'):'')+(p.role==='visitor'?btn('promo',p.id,'ترقية لمعالج'):'')+(p.id!==me.id?btn('deluser',p.id,'حذف الحساب'):''),
@@ -123,7 +168,7 @@ document.addEventListener('click',async e=>{
   else if(OUT[a]){await run(sb.from('patients').update({finished:true,outcome:a,next_date:null}).eq('id',id));await loadData()}
   else if(a==='edit'){edit=id;tab='form'}
   else if(a==='deluser'){if(b.dataset.c){await run(sb.rpc('admin_delete_user',{p_user:id}),'تم حذف الحساب.');await loadData()}else{b.dataset.c=1;b.textContent='تأكيد: حذف نهائي مع كل بياناته';return}}
-  else if(a==='del'){if(b.dataset.c){await run(sb.from('patients').delete().eq('id',id));await loadData()}else{b.dataset.c=1;b.textContent='تأكيد الحذف';return}}
+  else if(a==='del'){if(b.dataset.c){{const fl=await sb.from('patient_files').select('path').eq('patient_id',id);if(fl.data&&fl.data.length)await sb.storage.from('patient-files').remove(fl.data.map(x=>x.path))}await run(sb.from('patients').delete().eq('id',id));await loadData()}else{b.dataset.c=1;b.textContent='تأكيد الحذف';return}}
   else if(a==='save'){
     const name=$('name').value.trim(),type=$('type').value,s=$('start').value,wait=$('wait').checked,days=[...document.querySelectorAll('.days input:checked')].map(x=>+x.value);
     const err=!name?'اكتب اسم المريض.':wait?'':!s?'اختر التاريخ.':type!=='one'&&type==='weekly'&&days.length!==1?'اختر يوماً واحداً.':type==='multi'&&days.length<2?'اختر يومين على الأقل.':type==='one'&&date(s).getDay()>4?'اختر يوماً من الأحد إلى الخميس.':'';
@@ -133,6 +178,22 @@ document.addEventListener('click',async e=>{
     else{const c=await run(sb.rpc('next_code',{u:me.id}));if(!c)return;rec.code=c.data;r=await run(sb.from('patients').insert(rec))}
     if(!r)return;await loadData();tab='all';edit=null;say('تم حفظ '+name+'.')}
   else if(a.startsWith('stat:')){await run(sb.rpc('admin_set_status',{p_user:id,p_status:a.slice(5)}));await loadData()}
+  else if(a==='gopen'){grp=id;gtab='chat';await loadTeam()}
+  else if(a==='gback'){grp=null}
+  else if(a==='gtab'){gtab=id}
+  else if(a==='gnew'){const n=$('gn').value.trim();if(!n){say('اكتب اسم المجموعة.');return}if(await run(sb.rpc('create_group',{p_name:n}),'تم إنشاء المجموعة.'))await loadTeam()}
+  else if(a==='gadd'){if(await run(sb.rpc('add_member',{p_group:grp,p_email:$('ae').value}),'تمت إضافة الزميل.'))await loadTeam()}
+  else if(a==='gsend'){const x=$('mb').value.trim();if(!x)return;if(await run(sb.from('messages').insert({group_id:grp,body:x})))await loadTeam()}
+  else if(a==='cnew'){const s=$('cs').value.trim();if(!s){say('اكتب وصف الحالة.');return}if(await run(sb.from('consultations').insert({group_id:grp,case_code:$('cc').value.trim(),summary:s}),'نُشرت الاستشارة.'))await loadTeam()}
+  else if(a==='crep'){const el=$('r-'+id),x=el&&el.value.trim();if(!x)return;if(await run(sb.from('consultation_replies').insert({consultation_id:id,body:x})))await loadTeam()}
+  else if(a==='cclose'){await run(sb.from('consultations').update({status:'closed'}).eq('id',id));await loadTeam()}
+  else if(a==='xstart'){xfer=id}
+  else if(a==='xcancel'){xfer=null}
+  else if(a==='xsend'){const em=$('xe').value.trim();if(!em)return;if(await run(sb.rpc('send_patient',{p_patient:id,p_email:em}),'أُرسل طلب النقل. سيظهر عند زميلك للقبول.'))xfer=null}
+  else if(a==='xacc'){if(await run(sb.rpc('accept_transfer',{p_id:id}),'تم استلام المريض.'))await loadData()}
+  else if(a==='xdec'){await run(sb.from('transfers').update({status:'declined'}).eq('id',id));await loadTeam()}
+  else if(a==='files'){fid=id;tab='files';PF=[];PU={};await loadFiles()}
+  else if(a==='fdel'){if(b.dataset.c){const f=PF.find(x=>x.id===id);if(f){await sb.storage.from('patient-files').remove([f.path]);await run(sb.from('patient_files').delete().eq('id',id));await loadFiles()}}else{b.dataset.c=1;b.textContent='تأكيد الحذف';return}}
   else if(a==='promo'){await run(sb.rpc('admin_make_pro',{p_user:id,p_role:'therapist'}));await loadData()}
   else if(a==='code'){const r=await run(sb.rpc('admin_reissue_code',{p_user:id}));if(r)say('الكود الجديد: '+r.data);await loadData()}
   render();
