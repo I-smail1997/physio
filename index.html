@@ -22,11 +22,13 @@ nav{display:flex;flex-wrap:wrap;gap:6px;margin:10px 0}nav button{flex:1 1 22%;pa
 td{padding:6px 4px;border-bottom:1px solid var(--line)}.note{white-space:pre-wrap;overflow-wrap:anywhere;font-size:.9rem}
 @media print{nav,#msg,#bar,header,button,.noprint{display:none}body{background:#fff;color:#000}}
 </style></head><body><main>
-<header><h1>منصة العلاج الفيزيائي</h1><div id="bar"></div></header><nav id="nav"></nav>
-<div id="msg" class="w" role="status"></div><div id="view"></div><div class="m" style="text-align:center;margin-top:14px">الإصدار 10</div></main>
+<header><div style="display:flex;justify-content:space-between;align-items:center;gap:8px"><h1 id="h1">منصة العلاج الفيزيائي</h1><select id="lang" style="width:auto;margin:0"><option value="ar">العربية</option><option value="fr">Français</option><option value="en">English</option></select></div><div id="bar"></div></header><nav id="nav"></nav>
+<div id="msg" class="w" role="status"></div><div id="view"></div><div class="m" style="text-align:center;margin-top:14px">الإصدار 12</div></main>
 <script src="supabase.js"></script>
 <script>
 const sb=supabase.createClient('https://yusviaierdpmdbiduqhy.supabase.co','sb_publishable_uht88Ie2O2SO_NJ8691Qug_TvZMLyBn');
+let lang='ar';try{lang=localStorage.getItem('lang')||'ar'}catch(e){}
+const LC=()=>({ar:'ar-DZ',fr:'fr-FR',en:'en-GB'})[lang];
 const PRO=['admin','therapist','doctor'],DAYS=['الأحد','الاثنين','الثلاثاء','الأربعاء','الخميس'];
 const TYPES={one:'فحص لحصة واحدة',weekly:'حصة واحدة في الأسبوع',multi:'أكثر من حصة في الأسبوع'};
 const ROLES={visitor:'زائر',therapist:'معالج',doctor:'طبيب',admin:'مسؤول'},ST={pending:'بانتظار التفعيل',active:'مفعّل',suspended:'موقوف'};
@@ -36,11 +38,11 @@ const OUT={healed:'شُفي',stopped:'توقف',deceased:'توفي',transferred:
 const $=id=>document.getElementById(id),esc=s=>String(s??'').replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
 const iso=d=>d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');
 const date=s=>new Date(s+'T12:00'),add=(s,n)=>{const d=date(s);d.setDate(d.getDate()+n);return iso(d)},today=()=>iso(new Date());
-const nice=s=>date(s).toLocaleDateString('ar-DZ',{weekday:'long',day:'numeric',month:'long'});
+const nice=s=>date(s).toLocaleDateString(LC(),{weekday:'long',day:'numeric',month:'long'});
 const nextDay=(f,days)=>{for(let i=0;i<8;i++){const s=add(f,i);if(days.includes(date(s).getDay()))return s}return f};
 let user=null,me=null,pts=[],ss=[],people=[],codes={},dir=[],tab='today',edit=null,fid=null,dp=null,asp=null,xf=null,per='day',pdt=null,PF=[],PU={},grp=null,gtab='chat',xfer=null,TD={groups:[],inc:[],mem:[],msgs:[],cons:[],reps:[]},q='',mode='in';
 const say=t=>{$('msg').textContent=t||''};
-async function run(p,ok){const r=await p;if(r.error){say('خطأ: '+r.error.message);return null}if(ok)say(ok);return r}
+async function run(p,ok){const r=await p;if(r.error){const m=r.error.message||'';say(/column|schema cache|does not exist|Could not find/i.test(m)?'قاعدة البيانات تحتاج تحديثاً: شغّل ملف التحديث الأخير ثم أعد المحاولة. ('+m+')':'خطأ: '+m);return null}if(ok)say(ok);return r}
 const btn=(a,id,t,c)=>`<button class="${c||''}" data-a="${a}" data-id="${esc(id)}">${t}</button>`;
 const row=(l,r,x)=>`<div class="row"><div>${l}${x||''}</div>${r||''}</div>`;
 
@@ -128,21 +130,21 @@ function render(){
     h+=`<h2>مواعيد ${nice(nx)} (${tm.length})</h2>`+(tm.map(p=>row(btn('open',p.id,esc(p.code)+' '+esc(p.name),'lnk'),'',`<div class="days">${remLinks(p)||'<span class="m">'+(me.msg_enabled===false?'التذكير معطّل':'لا يوجد رقم هاتف')+'</span>'}</div>`)).join('')||'<div class="box m">لا مواعيد.</div>')+grpBox(tm,nx)}
   }else if(tab==='all'){
     const L=pts.filter(p=>!p.waiting||true).filter(p=>!q||[p.name,p.phone,p.code].some(x=>String(x||'').toLowerCase().includes(q.toLowerCase())));
-    h=`<input id="q" placeholder="بحث بالاسم أو الهاتف أو الرمز" value="${esc(q)}">`+L.map(p=>row(btn('open',p.id,esc(p.code)+' '+esc(p.name),'lnk'),btn('files',p.id,'الملفات')+btn('edit',p.id,p.finished?'برنامج جديد':'تعديل')+(p.finished||p.waiting?'':btn('healed',p.id,'شُفي')+btn('stopped',p.id,'توقف')+btn('deceased',p.id,'توفي'))+(p.finished?'':btn('xstart',p.id,'نقل'))+btn('del',p.id,'حذف'),`<div class="m">${TYPES[p.type]} | المنجزة: ${p.count}</div>${p.phone?`<div class="m"><bdi dir="ltr">${esc(p.phone)}</bdi></div>`:''}<div class="m">${p.waiting?'في الانتظار':p.finished?(OUT[p.outcome]||'انتهى'):'القادم: '+nice(p.next_date)}</div>${xfer===p.id?`<div><input id="xe" type="email" dir="ltr" placeholder="إيميل المعالج المستلم">${btn('xsend',p.id,'إرسال الطلب','p')}${btn('xcancel','x','إلغاء')}</div>`:''}`)).join('')||'<div class="box">لا مرضى.</div>';
+    h=`<input id="q" placeholder="بحث بالاسم أو الهاتف أو الرمز" value="${esc(q)}">`+L.map(p=>row(btn('open',p.id,esc(p.code)+' '+esc(p.name),'lnk'),btn('files',p.id,'الملفات')+btn('edit',p.id,p.finished?'برنامج جديد':'تعديل')+(p.finished||p.waiting?'':btn('healed',p.id,'شُفي')+btn('stopped',p.id,'توقف')+btn('deceased',p.id,'توفي'))+(p.finished?'':btn('xstart',p.id,'نقل'))+btn('del',p.id,'حذف'),`<div class="m">${TYPES[p.type]} | المنجزة: ${p.count}</div>${p.phone?`<div class="m"><bdi dir="ltr">${esc(p.phone)}</bdi></div>`:''}<div class="m">${p.waiting?'في الانتظار':p.finished?(OUT[p.outcome]||'انتهى'):'القادم: '+nice(p.next_date)}</div><div class="days" style="margin:6px 0">${remLinks(p)}</div>${xfer===p.id?`<div><input id="xe" type="email" dir="ltr" placeholder="إيميل المعالج المستلم">${btn('xsend',p.id,'إرسال الطلب','p')}${btn('xcancel','x','إلغاء')}</div>`:''}`)).join('')||'<div class="box">لا مرضى.</div>';
   }else if(tab==='form'){
     const p=pts.find(x=>x.id===edit)||{name:'',phone:'',notes:'',price:'',type:'multi',days:[],next_date:t};
-    h=`<div class="box"><label>اسم المريض<input id="name" value="${esc(p.name)}"></label><label>رقم الهاتف<input id="phone" type="tel" dir="ltr" value="${esc(p.phone)}"></label>
+    h=`<div class="box">${edit?`<div class="days" style="margin-bottom:8px">${remLinks(p)}</div>`:''}<label>اسم المريض<input id="name" value="${esc(p.name)}"></label><label>رقم الهاتف<input id="phone" type="tel" dir="ltr" value="${esc(p.phone)}"></label>
 <label>ملاحظات عن الحالة<textarea id="notes" rows="3">${esc(p.notes)}</textarea></label><label>سعر الحصة (دج)<input id="price" type="number" min="0" value="${+p.price||''}"></label>
 <label>التخصص<select id="sp"><option value="">— غير محدد —</option>${SPEC.map(s=>`<option${s===p.specialty?' selected':''}>${s}</option>`).join('')}</select></label><label>التشخيص / نوع المرض<input id="dg" value="${esc(p.diagnosis||'')}"></label>
 <label>نوع البرنامج<select id="type">${Object.entries(TYPES).map(([k,v])=>`<option value="${k}"${k===p.type?' selected':''}>${v}</option>`).join('')}</select></label>
 <div>أيام الحصص (للبرنامج الأسبوعي)</div><div class="days">${DAYS.map((n,k)=>`<label><input type="checkbox" value="${k}"${p.days.includes(k)?' checked':''}>${n}</label>`).join('')}</div>
 <label>تاريخ أول حصة<input id="start" type="date" value="${p.next_date&&p.next_date>t?p.next_date:t}"></label>
-<label>صور وملفات المريض (اختياري)<input id="fup" type="file" accept="image/*,application/pdf" multiple></label><label>التقاط صورة بالكاميرا<input id="fupc" type="file" accept="image/*" capture="environment"></label>
+<label>صور وملفات المريض (اختياري)<input id="fup" type="file" accept="image/*,application/pdf,.dcm,.dicom,.zip" multiple></label><label>التقاط صورة بالكاميرا<input id="fupc" type="file" accept="image/*" capture="environment"></label>
 <label><input id="wait" type="checkbox" style="width:auto"${p.waiting?' checked':''}> في قائمة الانتظار</label>${btn('save','x','حفظ المريض','p')}</div>`;
   }else if(tab==='day'){
     const pd=pdt||t,key=per==='day'?pd:per==='month'?pd.slice(0,7):pd.slice(0,4),by=Object.fromEntries(pts.map(p=>[p.id,p])),sum=a=>a.reduce((x,s)=>x+ +s.amount,0),rs=ss.filter(s=>s.day.startsWith(key)).sort((a,b)=>a.day.localeCompare(b.day)),c=k=>pts.filter(p=>p.outcome===k).length,mo=ss.filter(s=>s.day.startsWith(t.slice(0,7)));
-    const title=per==='day'?'حصيلة يوم '+nice(pd):per==='month'?'حصيلة شهر '+date(pd).toLocaleDateString('ar-DZ',{month:'long',year:'numeric'}):'حصيلة سنة '+pd.slice(0,4);
-    let rows;if(per==='year'){rows='';for(let m=1;m<=12;m++){const k=pd.slice(0,4)+'-'+String(m).padStart(2,'0'),a=rs.filter(s=>s.day.startsWith(k));if(a.length)rows+=`<tr><td>${date(k+'-01').toLocaleDateString('ar-DZ',{month:'long'})}</td><td>${a.length} حصة</td><td>${sum(a)} دج</td></tr>`}}
+    const title=per==='day'?'حصيلة يوم '+nice(pd):per==='month'?'حصيلة شهر '+date(pd).toLocaleDateString(LC(),{month:'long',year:'numeric'}):'حصيلة سنة '+pd.slice(0,4);
+    let rows;if(per==='year'){rows='';for(let m=1;m<=12;m++){const k=pd.slice(0,4)+'-'+String(m).padStart(2,'0'),a=rs.filter(s=>s.day.startsWith(k));if(a.length)rows+=`<tr><td>${date(k+'-01').toLocaleDateString(LC(),{month:'long'})}</td><td>${a.length} حصة</td><td>${sum(a)} دج</td></tr>`}}
     else rows=rs.map(s=>`<tr><td>${per==='day'?esc(by[s.patient_id]?.code):s.day}</td><td>${per==='day'?'':esc(by[s.patient_id]?.code)+' '}${esc(by[s.patient_id]?.name)}</td><td>${+s.amount} دج</td></tr>`).join('');
     h=`<div class="box noprint"><label>نوع الحصيلة<select id="per"><option value="day"${per==='day'?' selected':''}>يومية</option><option value="month"${per==='month'?' selected':''}>شهرية</option><option value="year"${per==='year'?' selected':''}>سنوية</option></select></label><label>التاريخ<input id="pdt" type="date" value="${pd}"></label>${btn('prt','x','طباعة الحصيلة','p')}</div>
 <div class="box"><div class="m">${esc(me.service_name||'')} ${esc(me.service_name?'— ':'')}${esc(me.full_name)}</div><h2>${title}</h2><table style="width:100%;border-collapse:collapse">${rows||'<tr><td>لا حصص منجزة في هذه الفترة</td></tr>'}</table><h2>المجموع: ${sum(rs)} دج (${rs.length} حصة)</h2></div><div class="noprint">`+
@@ -166,7 +168,7 @@ function render(){
     `<div class="days" style="margin-top:10px">${btn('dl',p.id,'تنزيل المعلومات','p')}${remLinks(p)}${btn('prt',p.id,'طباعة / حفظ PDF')}${btn('files',p.id,'الملفات')}</div>`;
   }else if(tab==='files'){
     const p=pts.find(x=>x.id===fid);
-    h=`${btn('tab','all','← رجوع')}<h2>ملفات ${esc(p?p.code+' '+p.name:'')}</h2><div class="box"><label>إضافة صور أو ملفات (صور، PDF، تحاليل)<input id="up" type="file" accept="image/*,application/pdf" multiple></label><label>التقاط صورة بالكاميرا<input id="upc" type="file" accept="image/*" capture="environment"></label></div>`+(PF.map(f=>`<div class="row"><div>${f.is_image&&PU[f.path]?`<a href="${esc(PU[f.path])}" target="_blank" rel="noopener"><img src="${esc(PU[f.path])}" alt="" style="max-width:100%;max-height:220px;border-radius:10px"></a>`:PU[f.path]?`<a href="${esc(PU[f.path])}" target="_blank" rel="noopener">📄 ${esc(f.name)}</a>`:esc(f.name)}<div class="m">${esc(f.name)} — ${nice(f.created_at.slice(0,10))}</div></div>${f.is_image?btn('xray',f.id,'عرض الأشعة'):''}${btn('fdel',f.id,'حذف')}</div>`).join('')||'<div class="box m">لا توجد ملفات بعد.</div>');
+    h=`${btn('tab','all','← رجوع')}<h2>ملفات ${esc(p?p.code+' '+p.name:'')}</h2><div class="box"><label>إضافة صور أو ملفات (صور، PDF، تحاليل)<input id="up" type="file" accept="image/*,application/pdf,.dcm,.dicom,.zip" multiple></label><label>التقاط صورة بالكاميرا<input id="upc" type="file" accept="image/*" capture="environment"></label><div class="m">أشعة مركز الأشعة (DICOM) ارفعها كما هي أو كمجلد ZIP. لقراءتها: نزّل الملف ثم افتحه في برنامج Weasis على الحاسوب. وصور الهاتف يمكنك عرضها هنا بزر «عرض الأشعة».</div></div>`+(PF.map(f=>`<div class="row"><div>${f.is_image&&PU[f.path]?`<a href="${esc(PU[f.path])}" target="_blank" rel="noopener"><img src="${esc(PU[f.path])}" alt="" style="max-width:100%;max-height:220px;border-radius:10px"></a>`:PU[f.path]?`<a href="${esc(PU[f.path])}" target="_blank" rel="noopener">📄 ${esc(f.name)}</a>`:esc(f.name)}<div class="m">${esc(f.name)} — ${nice(f.created_at.slice(0,10))}</div></div>${f.is_image?btn('xray',f.id,'عرض الأشعة'):''}${btn('fdel',f.id,'حذف')}</div>`).join('')||'<div class="box m">لا توجد ملفات بعد.</div>');
   }else if(tab==='xray'){
     const f=PF.find(x=>x.id===xf);if(!f||!PU[f.path]){tab='files';return render()}
     h=`${btn('tab','files','← رجوع')}<h2>${esc(f.name)}</h2><div class="box noprint"><label>السطوع<input id="xb" type="range" min="40" max="250" value="100"></label><label>التباين<input id="xc" type="range" min="40" max="300" value="100"></label><label>التكبير<input id="xz" type="range" min="100" max="500" value="100"></label><label><input id="xi" type="checkbox" style="width:auto"> عكس الألوان (نيجاتيف)</label>${btn('xrst','x','إعادة ضبط')}</div><div style="overflow:auto;max-height:70vh;background:#000;border-radius:12px"><img id="xim" src="${esc(PU[f.path])}" alt="" style="display:block;width:100%"></div>`;
@@ -180,7 +182,7 @@ function render(){
       h=`${btn('gback','x','← رجوع')}<h2>${esc(g.name)}</h2><div class="m">الأعضاء: ${TD.mem.map(x=>esc((x.profiles&&x.profiles.full_name)||'؟')+(x.is_owner?' (مالك)':'')).join('، ')}</div>`+
       (own?`<div class="box"><label>إضافة زميل بإيميله<input id="ae" type="email" dir="ltr"></label>${btn('gadd','x','إضافة')}</div>`:'')+
       `<nav>${btn('gtab','chat','الدردشة',gtab==='chat'?'p':'')}${btn('gtab','cons','الاستشارات',gtab==='cons'?'p':'')}</nav>`+
-      (gtab==='chat'?TD.msgs.map(m=>`<div class="box" style="${m.sender_id===me.id?'background:#d9f0fc':''}"><div class="m">${esc(nm(m.sender_id))} — ${new Date(m.created_at).toLocaleTimeString('ar-DZ',{hour:'2-digit',minute:'2-digit'})}</div><div class="note">${esc(m.body)}</div></div>`).join('')+`<div class="box"><textarea id="mb" rows="2" placeholder="اكتب رسالتك"></textarea>${btn('gsend','x','إرسال','p')}</div>`
+      (gtab==='chat'?TD.msgs.map(m=>`<div class="box" style="${m.sender_id===me.id?'background:#d9f0fc':''}"><div class="m">${esc(nm(m.sender_id))} — ${new Date(m.created_at).toLocaleTimeString(LC(),{hour:'2-digit',minute:'2-digit'})}</div><div class="note">${esc(m.body)}</div></div>`).join('')+`<div class="box"><textarea id="mb" rows="2" placeholder="اكتب رسالتك"></textarea>${btn('gsend','x','إرسال','p')}</div>`
       :`<div class="box"><b>طلب استشارة</b><div class="m">لا تكتب اسم المريض. استعمل رمزه فقط.</div><label>رمز الحالة<input id="cc"></label><label>وصف الحالة<textarea id="cs" rows="3"></textarea></label>${btn('cnew','x','نشر الاستشارة','p')}</div>`+TD.cons.map(c=>`<div class="box"><div class="m">${esc(nm(c.author_id))} — ${esc(c.case_code||'')} ${c.status==='closed'?'(مغلقة)':''}</div><div class="note">${esc(c.summary)}</div>`+TD.reps.filter(r=>r.consultation_id===c.id).map(r=>`<div class="note" style="border-top:1px solid var(--line);margin-top:6px;padding-top:6px"><b>${esc(nm(r.author_id))}:</b> ${esc(r.body)}</div>`).join('')+`<input id="r-${c.id}" placeholder="اكتب ردك"><div>${btn('crep',c.id,'رد')}${c.author_id===me.id&&c.status==='open'?btn('cclose',c.id,'إغلاق'):''}</div></div>`).join(''));
     }
   }else if(tab==='admin'){
@@ -259,6 +261,244 @@ document.addEventListener('click',async e=>{
   else if(a==='code'){const r=await run(sb.rpc('admin_reissue_code',{p_user:id}));if(r)say('الكود الجديد: '+r.data);await loadData()}
   render();
 });
+const D=`اختر «معالج» أو «طبيب» إن كنت ستعمل في المنصة، وستحتاج كود تفعيل من الإدارة. «زائر» لا يحتاج كوداً.|Choisissez « Thérapeute » ou « Médecin » pour travailler sur la plateforme ; un code d’activation de l’administration sera nécessaire. « Visiteur » n’en a pas besoin.|Choose “Therapist” or “Doctor” to work on the platform; you will need an activation code from the admin. “Visitor” needs none.
+واتساب لا يسمح بإرسال جماعي برابط، فانسخ الرسالة والصقها في «قائمة بث» واتساب. وقد يُظهر|WhatsApp n’autorise pas l’envoi groupé par lien : copiez le message et collez-le dans une « liste de diffusion » WhatsApp. Le|WhatsApp doesn’t allow bulk sending by link: copy the message and paste it into a WhatsApp “broadcast list”. Group
+الجماعي أرقام المرضى لبعضهم حسب هاتفك.|groupé peut afficher les numéros des patients entre eux selon votre téléphone.|may show patients’ numbers to each other, depending on your phone.
+تم تسجيل بياناتك. انتظر رسالة من إدارة المنصة (واتساب أو|Vos données sont enregistrées. Attendez un message de l’administration (WhatsApp ou|Your details are saved. Wait for a message from the admin (WhatsApp or
+أو إيميل) فيها كود التفعيل، ثم اكتبه هنا. تكتبه مرة واحدة فقط وبعدها يبقى حسابك مفعّلاً.|ou e-mail) avec le code d’activation, puis saisissez-le ici. Une seule fois ; ensuite votre compte reste activé.|or email) with the activation code, then type it here. Only once; after that your account stays active.
+على الحاسوب. وصور الهاتف يمكنك عرضها هنا بزر «عرض الأشعة».|sur ordinateur. Les photos du téléphone s’affichent ici avec le bouton « Voir la radio ».|on a computer. Phone photos can be viewed here with the “View X-ray” button.
+لقراءتها: نزّل الملف ثم افتحه في برنامج|Pour les lire : téléchargez le fichier puis ouvrez-le dans|To read them: download the file and open it in
+ارفعها كما هي أو كمجلد|envoyez-les telles quelles ou en dossier|upload them as they are or as a folder
+أشعة مركز الأشعة (|Radios du centre d’imagerie (|X-rays from the imaging center (
+تم إنشاء الحساب. افتح رسالة التأكيد في بريدك ثم ادخل.|Compte créé. Ouvrez l’e-mail de confirmation puis connectez-vous.|Account created. Open the confirmation email, then sign in.
+اطلب تفعيل حسابك، وسيصلك كود التفعيل من الإدارة.|Demandez l’activation de votre compte ; le code vous sera envoyé par l’administration.|Request activation; the admin will send you the code.
+أُرسل طلب النقل. سيظهر عند زميلك للقبول.|Demande de transfert envoyée. Votre collègue pourra l’accepter.|Transfer request sent. Your colleague can accept it.
+قاعدة البيانات تحتاج تحديثاً: شغّل ملف التحديث الأخير ثم أعد المحاولة.|La base de données doit être mise à jour : exécutez le dernier fichier de mise à jour puis réessayez.|The database needs an update: run the latest update file, then try again.
+لا تكتب اسم المريض. استعمل رمزه فقط.|N’écrivez pas le nom du patient. Utilisez son code.|Don’t write the patient’s name. Use their code only.
+اكتب رقم هاتفك ليصلك كود التفعيل.|Saisissez votre téléphone pour recevoir le code d’activation.|Enter your phone number to receive the activation code.
+وقت العمل (يظهر في رسالة التذكير)|Horaires de travail (affichés dans le rappel)|Working hours (shown in the reminder)
+تعذّر النسخ. انسخ النص يدوياً.|Copie impossible. Copiez le texte manuellement.|Couldn’t copy. Copy the text manually.
+تأكيد: حذف نهائي مع كل بياناته|Confirmer : suppression définitive avec toutes ses données|Confirm: permanent delete with all its data
+أيام الحصص (للبرنامج الأسبوعي)|Jours des séances (programme hebdomadaire)|Session days (weekly program)
+حسابك موقوف. تواصل مع المسؤول.|Votre compte est suspendu. Contactez l’administrateur.|Your account is suspended. Contact the admin.
+وسائل التواصل التي تظهر للزوار|Moyens de contact visibles par les visiteurs|Contact details shown to visitors
+بحث بالاسم أو الهاتف أو الرمز|Rechercher par nom, téléphone ou code|Search by name, phone or code
+اسم المصلحة (يظهر في الرسالة)|Nom du service (affiché dans le message)|Department name (shown in the message)
+لا يوجد معالجون معروضون بعد.|Aucun thérapeute affiché pour le moment.|No therapists listed yet.
+صور وملفات المريض (اختياري)|Photos et fichiers du patient (facultatif)|Patient photos and files (optional)
+أظهر ملفي في دليل المعالجين|Afficher mon profil dans l’annuaire|Show my profile in the directory
+تفعيل رسائل التذكير للمرضى|Activer les rappels aux patients|Enable patient reminder messages
+لا حصص منجزة في هذه الفترة|Aucune séance effectuée sur cette période|No sessions done in this period
+إضافة صور أو ملفات (صور،|Ajouter des photos ou fichiers (images,|Add photos or files (images,
+، تحاليل)|, analyses)|, lab results)
+لا توجد حصص متبقية اليوم.|Aucune séance restante aujourd’hui.|No sessions left today.
+اختر يومين على الأقل.|Choisissez au moins deux jours.|Pick at least two days.
+اختر يوماً من الأحد إلى الخميس.|Choisissez un jour du dimanche au jeudi.|Pick a day from Sunday to Thursday.
+اختر يوماً واحداً.|Choisissez un seul jour.|Pick exactly one day.
+لا مرضى في هذا التخصص.|Aucun patient dans cette spécialité.|No patients in this specialty.
+هل أنت معالج أو طبيب؟|Êtes-vous thérapeute ou médecin ?|Are you a therapist or a doctor?
+عكس الألوان (نيجاتيف)|Inverser les couleurs (négatif)|Invert colors (negative)
+إيميل المعالج المستلم|E-mail du thérapeute destinataire|Receiving therapist’s email
+التقاط صورة بالكاميرا|Prendre une photo|Take a photo
+لا توجد مجموعات بعد.|Aucun groupe pour le moment.|No groups yet.
+تمت إضافة الزميل.|Collègue ajouté.|Colleague added.
+تم إنشاء المجموعة.|Groupe créé.|Group created.
+التشخيص / نوع المرض|Diagnostic / type de maladie|Diagnosis / condition
+جارٍ رفع الملفات…|Envoi des fichiers…|Uploading files…
+مرحباً بك في المنصة|Bienvenue sur la plateforme|Welcome to the platform
+إضافة زميل بإيميله|Ajouter un collègue par e-mail|Add a colleague by email
+طلبات نقل المرضى (|Demandes de transfert de patients (|Patient transfer requests (
+المعالجون والأطباء|Thérapeutes et médecins|Therapists and doctors
+لا توجد ملفات بعد.|Aucun fichier pour le moment.|No files yet.
+الأرشيف حسب التخصص|Archives par spécialité|Archive by specialty
+اكتب اسم المريض.|Saisissez le nom du patient.|Enter the patient’s name.
+اكتب وصف الحالة.|Décrivez le cas.|Describe the case.
+لا توجد طلبات نقل.|Aucune demande de transfert.|No transfer requests.
+رسالة موحدة لمرضى|Message commun aux patients du|Group message for patients on
+تم نسخ الرسالة.|Message copié.|Message copied.
+الكود غير صحيح.|Code incorrect.|Incorrect code.
+حصص في الانتظار:|Séances en attente :|Sessions pending:
+في قائمة الانتظار|En liste d’attente|On the waiting list
+اسم مجموعة جديدة|Nom du nouveau groupe|New group name
+اكتب اسم المجموعة.|Saisissez le nom du groupe.|Enter the group name.
+نص رسالة التذكير|Texte du message de rappel|Reminder message text
+يمكنك استعمال: {الاسم} {الموعد} {وقت_العمل} {المعالج} {هاتفي}|Variables : {الاسم}=nom {الموعد}=rendez-vous {وقت_العمل}=horaires {المعالج}=thérapeute {هاتفي}=mon téléphone|Variables: {الاسم}=name {الموعد}=appointment {وقت_العمل}=hours {المعالج}=therapist {هاتفي}=my phone
+تنزيل المعلومات|Télécharger les infos|Download info
+حفظه كسعر معتاد|Enregistrer comme prix habituel|Save as usual price
+إجمالي الإيرادات|Recettes totales|Total revenue
+إيرادات هذا الشهر|Recettes du mois|Revenue this month
+ملاحظات عن الحالة|Notes sur le cas|Case notes
+بانتظار التفعيل|En attente d’activation|Awaiting activation
+حذف الحساب|Supprimer le compte|Delete account
+ترقية لمعالج|Promouvoir thérapeute|Make therapist
+فحص لحصة واحدة|Bilan (une séance)|Assessment (one session)
+حصة واحدة في الأسبوع|Une séance par semaine|One session per week
+أكثر من حصة في الأسبوع|Plusieurs séances par semaine|Several sessions per week
+الحصص المنجزة|Séances effectuées|Sessions done
+مجموع المدفوع|Total payé|Total paid
+حصص هذا الشهر|Séances ce mois-ci|Sessions this month
+سعر الحصة (دج)|Prix de la séance (DA)|Session price (DA)
+سعر الحصة|Prix de la séance|Session price
+طباعة الحصيلة|Imprimer le bilan|Print summary
+طباعة / حفظ PDF|Imprimer / enregistrer en PDF|Print / save as PDF
+نشر الاستشارة|Publier la consultation|Post consultation
+كود التفعيل|Code d’activation|Activation code
+تاريخ أول حصة|Date de la première séance|First session date
+معالج فيزيائي|Kinésithérapeute|Physiotherapist
+عرض التفاصيل|Voir les détails|Show details
+إنشاء مجموعة|Créer un groupe|Create group
+حصيلة شهر|Bilan du mois de|Summary for
+حصيلة سنة|Bilan de l’année|Summary for year
+حصيلة يوم|Bilan du|Summary for
+إرسال الطلب|Envoyer la demande|Send request
+تأكيد الحذف|Confirmer la suppression|Confirm delete
+نوع البرنامج|Type de programme|Program type
+موقع العيادة|Adresse du cabinet|Clinic location
+الاسم الكامل|Nom complet|Full name
+انتهت الحصة|Séance terminée|Session done
+نسخ الرسالة|Copier le message|Copy message
+تعذّر رفع|Échec de l’envoi de|Couldn’t upload
+طلب التفعيل|Demander l’activation|Request activation
+حصص سابقة:|Séances précédentes :|Previous sessions:
+نوع الحصيلة|Type de bilan|Summary type
+لا حصص بعد.|Aucune séance.|No sessions yet.
+السعر (دج)|Prix (DA)|Price (DA)
+كلمة المرور|Mot de passe|Password
+اكتب رسالتك|Écrivez votre message|Write your message
+حفظ المريض|Enregistrer le patient|Save patient
+طلب استشارة|Demande de consultation|Consultation request
+عدد المرضى|Nombre de patients|Number of patients
+إعادة ضبط|Réinitialiser|Reset
+غير مصنّف|Non classé|Unclassified
+اسم المريض|Nom du patient|Patient name
+حساب جديد|Nouveau compte|New account
+رقم الهاتف|Numéro de téléphone|Phone number
+متأخر منذ|En retard depuis|Late since
+رمز الحالة|Code du cas|Case code
+غير محدد —|Non précisé —|Not specified —
+الموعد القادم|Prochain rendez-vous|Next appointment
+وصف الحالة|Description du cas|Case description
+البريد الإلكتروني|E-mail|Email
+قيد العلاج|En traitement|In treatment
+سجل الحصص|Historique des séances|Session history
+الأعضاء:|Membres :|Members:
+الاستشارات|Consultations|Consultations
+اكتب ردك|Écrivez votre réponse|Write your reply
+الأرشيف|Archives|Archive
+الدردشة|Discussion|Chat
+الإصدار|Version|Version
+الإدارة|Administration|Admin
+المستخدمون|Utilisateurs|Users
+(بلا اسم)|(sans nom)|(no name)
+مجموعاتي|Mes groupes|My groups
+لا مرضى.|Aucun patient.|No patients.
+الحصيلة|Bilan|Summary
+المرضى|Patients|Patients
+المصلحة|Service|Department
+الزملاء|Collègues|Colleagues
+عرض الأشعة|Voir la radio|View X-ray
+التخصص|Spécialité|Specialty
+التكبير|Zoom|Zoom
+التباين|Contraste|Contrast
+السطوع|Luminosité|Brightness
+الملفات|Fichiers|Files
+ملفات|Fichiers|Files
+تنزيل|Télécharger|Download
+اتصال|Appeler|Call
+واتساب|WhatsApp|WhatsApp
+إيميل|E-mail|Email
+جماعي|groupé|group
+مواعيد|Rendez-vous du|Appointments on
+لا مواعيد.|Aucun rendez-vous.|No appointments.
+التذكير معطّل|Rappel désactivé|Reminders off
+لا يوجد رقم هاتف|Pas de numéro|No phone number
+المنجزة:|Effectuées :|Done:
+الحالة|Statut|Status
+البرنامج|Programme|Program
+المجموع:|Total :|Total:
+الهاتف|Téléphone|Phone
+الاسم|Nom|Name
+يومية|Journalier|Daily
+شهرية|Mensuel|Monthly
+سنوية|Annuel|Yearly
+التاريخ|Date|Date
+دخول|Connexion|Sign in
+إنشاء الحساب|Créer le compte|Create account
+خروج|Déconnexion|Sign out
+تفعيل|Activer|Activate
+إيقاف|Suspendre|Suspend
+كود جديد|Nouveau code|New code
+حفظ|Enregistrer|Save
+تم الحفظ.|Enregistré.|Saved.
+تم حفظ|Enregistré :|Saved:
+تم حذف الحساب.|Compte supprimé.|Account deleted.
+تم استلام المريض.|Patient reçu.|Patient received.
+نُشرت الاستشارة.|Consultation publiée.|Consultation posted.
+خطأ:|Erreur :|Error:
+الكود الجديد:|Nouveau code :|New code:
+كود التفعيل:|Code d’activation :|Activation code:
+جارٍ التحميل…|Chargement…|Loading…
+جارٍ الرفع…|Envoi en cours…|Uploading…
+في الانتظار|En attente|Waiting
+انتهى البرنامج|Programme terminé|Program ended
+القادم:|Prochain :|Next:
+برنامج جديد|Nouveau programme|New program
+تعديل|Modifier|Edit
+إلغاء|Annuler|Cancel
+شُفوا|Guéris|Healed
+شُفي|Guéri|Healed
+توقفوا|Arrêtés|Stopped
+توقف|Arrêt|Stopped
+توفي|Décédé|Deceased
+وفيات|Décès|Deaths
+نُقل|Transféré|Transferred
+حذف|Supprimer|Delete
+نقل|Transférer|Transfer
+غاب|Absent|Absent
+قبول|Accepter|Accept
+رفض|Refuser|Decline
+فتح|Ouvrir|Open
+رد|Répondre|Reply
+إغلاق|Clôturer|Close
+مغلقة|clôturée|closed
+مالك|propriétaire|owner
+إرسال|Envoyer|Send
+إضافة|Ajouter|Add
+رجوع|Retour|Back
+مسؤول|Administrateur|Admin
+معالج|Thérapeute|Therapist
+طبيب|Médecin|Doctor
+زائر|Visiteur|Visitor
+زميل|Collègue|Colleague
+أنا|Moi|Me
+حسابي|Mon compte|My account
+اليوم:|Aujourd’hui :|Today:
+اليوم|Aujourd’hui|Today
++ مريض|+ Patient|+ Patient
+مفعّل|Activé|Active
+موقوف|Suspendu|Suspended
+أخرى (|Autre (|Other (
+حصة|séance(s)|session(s)
+دج|DA|DA
+،|,|,
+رسالة|Message|Message
+الأحد|Dimanche|Sunday
+الاثنين|Lundi|Monday
+الثلاثاء|Mardi|Tuesday
+الأربعاء|Mercredi|Wednesday
+الخميس|Jeudi|Thursday`.split('\n').map(l=>l.split('|'));
+const M=new Map(D.map(r=>[r[0],r]));
+const RE=new RegExp(D.map(r=>r[0]).sort((a,b)=>b.length-a.length).map(k=>k.replace(/[.*+?^${}()|[\]\\]/g,'\\$&')).join('|'),'g');
+function trs(s){if(lang==='ar')return s;const k=lang==='fr'?1:2;s=s.replace(/(\d+) من (\d+)/g,'$1 / $2');return s.replace(RE,m=>M.get(m)[k])}
+function tr(){const w=document.createTreeWalker(document.body,NodeFilter.SHOW_TEXT),ns=[];while(w.nextNode())ns.push(w.currentNode);
+  for(const n of ns){const p=n.parentNode;if(!p||/^(SCRIPT|STYLE|TEXTAREA)$/.test(p.tagName)||p.closest('.note,#h1,#lang'))continue;const v=trs(n.nodeValue);if(v!==n.nodeValue)n.nodeValue=v}
+  document.querySelectorAll('[placeholder]').forEach(e=>e.placeholder=trs(e.placeholder))}
+const obs=new MutationObserver(()=>{if(lang==='ar')return;obs.disconnect();tr();watch()});
+function watch(){obs.observe(document.body,{subtree:true,childList:true,characterData:true})}
+function setLang(l){lang=l;try{localStorage.setItem('lang',l)}catch(e){}
+  document.documentElement.lang=l;document.documentElement.dir=l==='ar'?'rtl':'ltr';
+  $('h1').textContent=({ar:'منصة العلاج الفيزيائي',fr:'Plateforme de kinésithérapie',en:'Physiotherapy Platform'})[l];$('lang').value=l;render();if(l!=='ar')tr()}
+document.addEventListener('change',e=>{if(e.target.id==='lang')setLang(e.target.value)});
 if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js');
-render();
+render();watch();setLang(lang);
 </script></body></html>
